@@ -62,7 +62,7 @@ class ProjectIntakeCommandTest extends TestCase
         $brief = ProjectBrief::load($this->dir.'/project.json');
 
         $this->assertSame('Acme Co', $brief['identity']['client_name']);
-        $this->assertNull($brief['identity']['meta_description']);
+        $this->assertSame('TK', $brief['identity']['meta_description']);
         $this->assertSame(['About', 'Services', 'Contact'], $brief['scope']['pages']);
         $this->assertSame(['Posts', 'Team'], $brief['scope']['modules']);
         $this->assertSame('jo@acme.com', $brief['contacts']['contact_email']);
@@ -82,6 +82,37 @@ class ProjectIntakeCommandTest extends TestCase
 
         $this->assertNotNull($brief['identity']['site_name']);
         $this->assertNotSame('', $brief['identity']['site_name']);
+    }
+
+    public function test_blank_and_tk_answers_are_stored_as_tk(): void
+    {
+        $this->runIntake([
+            'Client name' => '',
+            'Production URL' => 'tk',
+            'Dreamhost SSH user' => '',
+            'Dreamhost SSH host' => 'TK',
+            'Dreamhost site path' => '',
+            'Pages to create (comma-separated)' => '',
+            'Modules to build later (comma-separated)' => '',
+            'Notes' => '',
+            'Client contact email' => 'tk',
+            'Gumlet subdomain' => 'tk',
+            'Analytics ID' => '',
+        ])->assertExitCode(0);
+
+        $brief = ProjectBrief::load($this->dir.'/project.json');
+
+        $this->assertSame('TK', $brief['identity']['client_name']);
+        $this->assertSame('TK', $brief['hosting']['production_url']);
+        $this->assertSame('TK', $brief['hosting']['remote_user']);
+        $this->assertSame('TK', $brief['hosting']['remote_host']);
+        $this->assertSame('TK', $brief['hosting']['remote_path']);
+        $this->assertSame(['TK'], $brief['scope']['pages']);
+        $this->assertSame(['TK'], $brief['scope']['modules']);
+        $this->assertSame('TK', $brief['scope']['notes']);
+        $this->assertSame('TK', $brief['contacts']['contact_email']);
+        $this->assertSame('TK', $brief['integrations']['gumlet_subdomain']);
+        $this->assertSame('TK', $brief['integrations']['analytics_id']);
     }
 
     public function test_gumlet_subdomain_is_normalised(): void

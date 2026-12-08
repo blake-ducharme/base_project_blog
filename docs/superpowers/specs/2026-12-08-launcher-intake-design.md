@@ -102,3 +102,13 @@ PHPUnit feature tests using `RefreshDatabase`:
 - **Apply:** creates published pages and linked menu links; General settings populated; second run creates no duplicates; fill-empty mode preserves CMS edits, `--force` overwrites; `.env` stamping against a temp file; missing/malformed `project.json` behaviour.
 - **Settings helper:** `settings('general', 'site_name')` returns the applied value (covers the registration fix).
 - **Manual:** one end-to-end `./new-twill-blog intake-smoke --skip-github` run, then remove the folder, Herd link, database and DBngin service.
+
+## Revision 2026-12-08: TK defaults
+
+Feedback from the first end-to-end run: many answers aren't known at launch.
+
+- Every prompt has a default. Derivable defaults stay (site name from folder, pages `About, Contact`, Dreamhost host from the production URL, path from user + host); everything else defaults to `TK` ("to come"). This supersedes the `null` defaults and the required client name above.
+- Blank answers and `tk` (any case) are stored as `TK`; empty lists are stored as `["TK"]`. URL and email validation accept TK.
+- A value is *pending* when it is blank, `tk`, or contains the standalone word `TK` (e.g. `Default meta description TK`).
+- `project:apply` never writes a pending value to settings, pages or `.env`, and reports each as `Skipped: … (TK)`.
+- `PROJECT.md` opens with a "Still to come (TK)" list of every pending field.

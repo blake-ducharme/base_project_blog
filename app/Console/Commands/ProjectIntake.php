@@ -34,94 +34,59 @@ class ProjectIntake extends Command
         $d = ProjectBrief::withSaved(ProjectBrief::defaults(basename(base_path())), $saved);
         $b = $d;
 
-        $this->info('Client project intake — press Enter to accept a default or skip an optional question.');
+        $this->info('Client project intake. Press Enter to keep the default; anything not known yet stays TK ("to come").');
 
         // Identity
-        $b['identity']['client_name'] = trim(text(
-            label: 'Client name',
-            default: (string) $d['identity']['client_name'],
-            required: true,
-        ));
-        $b['identity']['site_name'] = ProjectBrief::blankToNull(text(
-            label: 'Site name',
-            default: (string) $d['identity']['site_name'],
-        )) ?? $d['identity']['site_name'];
-        $b['identity']['tagline'] = ProjectBrief::blankToNull(text(
-            label: 'Tagline',
-            default: (string) $d['identity']['tagline'],
-        ));
-        $b['identity']['meta_description'] = ProjectBrief::blankToNull(text(
-            label: 'Default meta description',
-            default: (string) $d['identity']['meta_description'],
-        ));
+        $b['identity']['client_name'] = $this->askOrTk('Client name', $d['identity']['client_name']);
+        $siteName = $this->askOrTk('Site name', $d['identity']['site_name']);
+        $b['identity']['site_name'] = ProjectBrief::isPending($siteName) && ! ProjectBrief::isPending($d['identity']['site_name'])
+            ? $d['identity']['site_name']
+            : $siteName;
+        $b['identity']['tagline'] = $this->askOrTk('Tagline', $d['identity']['tagline']);
+        $b['identity']['meta_description'] = $this->askOrTk('Default meta description', $d['identity']['meta_description']);
 
-        // Hosting
-        $productionUrl = ProjectBrief::blankToNull(text(
-            label: 'Production URL',
-            placeholder: 'https://example.com',
-            default: (string) $d['hosting']['production_url'],
-            validate: fn (string $value) => $this->validUrlOrBlank($value),
-        ));
-        $b['hosting']['production_url'] = $productionUrl === null ? null : rtrim($productionUrl, '/');
-
-        $b['hosting']['remote_user'] = ProjectBrief::blankToNull(text(
-            label: 'Dreamhost SSH user',
-            default: (string) $d['hosting']['remote_user'],
-        ));
-        $hostDefault = $d['hosting']['remote_host']
-            ?? ($b['hosting']['production_url'] ? parse_url($b['hosting']['production_url'], PHP_URL_HOST) : null);
-        $b['hosting']['remote_host'] = ProjectBrief::blankToNull(text(
-            label: 'Dreamhost SSH host',
-            default: (string) $hostDefault,
-        ));
-        $pathDefault = $d['hosting']['remote_path']
-            ?? (($b['hosting']['remote_user'] && $b['hosting']['remote_host'])
-                ? "/home/{$b['hosting']['remote_user']}/{$b['hosting']['remote_host']}"
-                : null);
-        $b['hosting']['remote_path'] = ProjectBrief::blankToNull(text(
-            label: 'Dreamhost site path',
-            default: (string) $pathDefault,
-        ));
+        // Hosting (later defaults are derived from earlier answers when known)
+        $productionUrl = $this->askOrTk(
+            'Production URL',
+            $d['hosting']['production_url'],
+            fn (string $value) => $this->validUrlOrTk($value),
+        );
+        $b['hosting']['production_url'] = ProjectBrief::isPending($productionUrl) ? $productionUrl : rtrim($productionUrl, '/');
+        $b['hosting']['remote_user'] = $this->askOrTk('Dreamhost SSH user', $d['hosting']['remote_user']);
+        $b['hosting']['remote_host'] = $this->askOrTk('Dreamhost SSH host', ProjectBrief::defaultRemoteHost($b));
+        $b['hosting']['remote_path'] = $this->askOrTk('Dreamhost site path', ProjectBrief::defaultRemotePath($b));
 
         // Scope
-        $b['scope']['pages'] = ProjectBrief::parseList(text(
-            label: 'Pages to create (comma-separated)',
-            default: implode(', ', $d['scope']['pages']),
-            hint: 'Home is created automatically.',
-        ));
-        $b['scope']['modules'] = ProjectBrief::parseList(text(
-            label: 'Modules to build later (comma-separated)',
-            placeholder: 'Posts, Team',
-            default: implode(', ', $d['scope']['modules']),
-        ));
-        $b['scope']['notes'] = ProjectBrief::blankToNull(textarea(
+        $b['scope']['pages'] = $this->askList(
+            'Pages to create (comma-separated)',
+            $d['scope']['pages'],
+            'Home is created automatically.',
+        );
+        $b['scope']['modules'] = $this->askList(
+            'Modules to build later (comma-separated)',
+            $d['scope']['modules'],
+            'e.g. Posts, Team',
+        );
+        $b['scope']['notes'] = ProjectBrief::orTk(textarea(
             label: 'Notes',
             default: (string) $d['scope']['notes'],
         ));
 
         // Contacts
-        $b['contacts']['contact_name'] = ProjectBrief::blankToNull(text(
-            label: 'Client contact name',
-            default: (string) $d['contacts']['contact_name'],
-        ));
-        $b['contacts']['contact_email'] = ProjectBrief::blankToNull(text(
-            label: 'Client contact email',
-            default: (string) $d['contacts']['contact_email'],
-            validate: fn (string $value) => trim($value) === '' || filter_var(trim($value), FILTER_VALIDATE_EMAIL)
+        $b['contacts']['contact_name'] = $this->askOrTk('Client contact name', $d['contacts']['contact_name']);
+        $b['contacts']['contact_email'] = $this->askOrTk(
+            'Client contact email',
+            $d['contacts']['contact_email'],
+            fn (string $value) => ProjectBrief::isPending($value) || filter_var(trim($value), FILTER_VALIDATE_EMAIL)
                 ? null
-                : 'Enter a valid email address, or leave blank.',
-        ));
+                : 'Enter a valid email address, or TK.',
+        );
 
         // Integrations
-        $b['integrations']['gumlet_subdomain'] = $this->normaliseGumlet(text(
-            label: 'Gumlet subdomain',
-            placeholder: 'acme (the part before .gumlet.io)',
-            default: (string) $d['integrations']['gumlet_subdomain'],
-        ));
-        $b['integrations']['analytics_id'] = ProjectBrief::blankToNull(text(
-            label: 'Analytics ID',
-            default: (string) $d['integrations']['analytics_id'],
-        ));
+        $b['integrations']['gumlet_subdomain'] = $this->normaliseGumlet(
+            $this->askOrTk('Gumlet subdomain', $d['integrations']['gumlet_subdomain'], hint: 'The part before .gumlet.io')
+        );
+        $b['integrations']['analytics_id'] = $this->askOrTk('Analytics ID', $d['integrations']['analytics_id']);
 
         $b['created_at'] = $d['created_at'] ?? now()->utc()->format('Y-m-d\TH:i:s\Z');
 
@@ -130,28 +95,66 @@ class ProjectIntake extends Command
 
         $this->info("Saved {$jsonPath} and {$dir}/".ProjectBrief::MARKDOWN_FILE);
 
+        $pending = count(ProjectBrief::pendingFields($b));
+        if ($pending > 0) {
+            $this->line("{$pending} answer(s) still TK. Fill them in later with: ./bin/setup.sh --reintake");
+        }
+
         return self::SUCCESS;
     }
 
-    private function validUrlOrBlank(string $value): ?string
+    /**
+     * Single-line prompt with a default; blank or "tk" is stored as TK.
+     */
+    private function askOrTk(string $label, mixed $default, ?callable $validate = null, string $hint = ''): string
+    {
+        return ProjectBrief::orTk(text(
+            label: $label,
+            default: (string) ($default ?? ProjectBrief::TK),
+            validate: $validate,
+            hint: $hint,
+        ));
+    }
+
+    /**
+     * Comma-separated list prompt; an empty answer is stored as ['TK'].
+     *
+     * @return list<string>
+     */
+    private function askList(string $label, array $default, string $hint): array
+    {
+        $items = ProjectBrief::parseList(text(
+            label: $label,
+            default: implode(', ', $default ?: [ProjectBrief::TK]),
+            hint: $hint,
+        ));
+
+        return array_map(fn (string $item) => ProjectBrief::orTk($item), $items ?: [ProjectBrief::TK]);
+    }
+
+    private function validUrlOrTk(string $value): ?string
     {
         $value = trim($value);
 
-        if ($value === '' || (filter_var($value, FILTER_VALIDATE_URL) && preg_match('#^https?://#i', $value))) {
+        if (ProjectBrief::isPending($value) || (filter_var($value, FILTER_VALIDATE_URL) && preg_match('#^https?://#i', $value))) {
             return null;
         }
 
-        return 'Enter a full URL starting with http:// or https://, or leave blank.';
+        return 'Enter a full URL starting with http:// or https://, or TK.';
     }
 
-    private function normaliseGumlet(string $value): ?string
+    private function normaliseGumlet(string $value): string
     {
+        if (ProjectBrief::isPending($value)) {
+            return $value;
+        }
+
         $value = Str::of($value)->trim()->rtrim('/');
 
         if ($value->contains('://')) {
             $value = $value->after('://');
         }
 
-        return ProjectBrief::blankToNull((string) $value->before('.gumlet.io'));
+        return ProjectBrief::orTk((string) $value->before('.gumlet.io'));
     }
 }

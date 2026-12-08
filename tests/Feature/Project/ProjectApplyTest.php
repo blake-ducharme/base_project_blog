@@ -116,6 +116,38 @@ class ProjectApplyTest extends TestCase
         $this->assertStringContainsString("GUMLET_ENABLED=false\n", $env);
     }
 
+    public function test_tk_values_are_never_applied(): void
+    {
+        $this->writeBrief(function (array $brief) {
+            $brief['identity']['tagline'] = 'tk';
+            $brief['identity']['meta_description'] = 'Default meta description TK';
+            $brief['hosting']['production_url'] = 'TK';
+            $brief['hosting']['remote_user'] = 'TK';
+            $brief['scope']['pages'] = ['TK', 'About Us'];
+            $brief['integrations']['gumlet_subdomain'] = 'TK';
+
+            return $brief;
+        });
+
+        $this->apply()
+            ->expectsOutputToContain('(TK)')
+            ->assertExitCode(0);
+
+        $content = $this->generalBlockContent();
+        $this->assertSame('Acme', $content['site_name']);
+        $this->assertArrayNotHasKey('tagline', $content);
+        $this->assertArrayNotHasKey('meta_description', $content);
+
+        $this->assertSame(1, Page::count());
+        $this->assertSame(1, MenuLink::count());
+
+        $env = file_get_contents($this->dir.'/.env');
+        $this->assertStringContainsString("REMOTE_USER=your-dreamhost-user\n", $env);
+        $this->assertStringContainsString("REMOTE_HOST=acme.com\n", $env);
+        $this->assertStringContainsString("GUMLET_HOSTNAME=https://your-subdomain.gumlet.io\n", $env);
+        $this->assertStringContainsString("GUMLET_ORIGIN_BASE_URL=https://your-production-host.com\n", $env);
+    }
+
     public function test_second_run_creates_no_duplicates(): void
     {
         $this->writeBrief();

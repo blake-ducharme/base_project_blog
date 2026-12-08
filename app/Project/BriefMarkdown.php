@@ -7,7 +7,24 @@ namespace App\Project;
  */
 final class BriefMarkdown
 {
-    private const EMPTY = '—';
+    /** Human labels for every brief field, used by the "Still to come" list. */
+    private const LABELS = [
+        'identity.client_name' => 'Client',
+        'identity.site_name' => 'Site name',
+        'identity.tagline' => 'Tagline',
+        'identity.meta_description' => 'Default meta description',
+        'hosting.production_url' => 'Production URL',
+        'hosting.remote_user' => 'Dreamhost SSH user',
+        'hosting.remote_host' => 'Dreamhost SSH host',
+        'hosting.remote_path' => 'Dreamhost site path',
+        'scope.pages' => 'Pages to create',
+        'scope.modules' => 'Modules to build',
+        'scope.notes' => 'Notes',
+        'contacts.contact_name' => 'Contact name',
+        'contacts.contact_email' => 'Contact email',
+        'integrations.gumlet_subdomain' => 'Gumlet subdomain',
+        'integrations.analytics_id' => 'Analytics ID',
+    ];
 
     public static function render(array $brief): string
     {
@@ -16,7 +33,11 @@ final class BriefMarkdown
         $lines = [
             '# '.$v('identity.client_name').' — project brief',
             '',
-            '_Generated from `project.json` by `php artisan project:intake`. Change answers with `./bin/setup.sh --reintake` rather than editing this file._',
+            '_Generated from `project.json` by `php artisan project:intake`. Change answers with `./bin/setup.sh --reintake` rather than editing this file. TK = to come._',
+            '',
+            '## Still to come (TK)',
+            '',
+            ...self::stillToCome($brief),
             '',
             '## Identity',
             '',
@@ -56,15 +77,29 @@ final class BriefMarkdown
             '- **Gumlet subdomain:** '.$v('integrations.gumlet_subdomain'),
             '- **Analytics ID:** '.$v('integrations.analytics_id'),
             '',
-            '_Created '.$v('created_at').'_',
+            '_Created '.self::value(data_get($brief, 'created_at'), '—').'_',
         ];
 
         return implode("\n", $lines)."\n";
     }
 
-    private static function value(mixed $value): string
+    /**
+     * @return list<string>
+     */
+    private static function stillToCome(array $brief): array
     {
-        return ($value === null || $value === '') ? self::EMPTY : (string) $value;
+        $pending = ProjectBrief::pendingFields($brief);
+
+        if ($pending === []) {
+            return ['- Nothing. The brief is complete.'];
+        }
+
+        return array_map(fn (string $key) => '- '.(self::LABELS[$key] ?? $key), $pending);
+    }
+
+    private static function value(mixed $value, string $empty = ProjectBrief::TK): string
+    {
+        return ($value === null || $value === '') ? $empty : (string) $value;
     }
 
     /**
@@ -72,10 +107,8 @@ final class BriefMarkdown
      */
     private static function list(array $items, string $prefix): array
     {
-        if ($items === []) {
-            return ['- None'];
-        }
+        $items = $items === [] ? [ProjectBrief::TK] : array_values($items);
 
-        return array_map(fn ($item) => $prefix.$item, array_values($items));
+        return array_map(fn ($item) => $prefix.$item, $items);
     }
 }

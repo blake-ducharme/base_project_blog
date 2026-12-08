@@ -53,7 +53,13 @@ final class ProjectApplier
             $value = data_get($brief, "identity.{$key}");
             $current = $content[$key] ?? null;
 
-            if ($value === null || $value === '' || $current === $value) {
+            if (ProjectBrief::isPending($value)) {
+                $report['skipped'][] = "Setting general.{$key} (TK)";
+
+                continue;
+            }
+
+            if ($current === $value) {
                 continue;
             }
 
@@ -79,6 +85,12 @@ final class ProjectApplier
         $locale = (function_exists('getLocales') ? (getLocales()[0] ?? null) : null) ?? config('app.locale', 'en');
 
         foreach (data_get($brief, 'scope.pages', []) as $title) {
+            if (ProjectBrief::isPending($title)) {
+                $report['skipped'][] = "Page \"{$title}\" (TK)";
+
+                continue;
+            }
+
             $slug = Str::slug($title);
 
             if ($slug === '' || $slug === 'home') {
@@ -140,19 +152,26 @@ final class ProjectApplier
 
     private function applyEnv(array $brief, EnvFile $env, bool $force, array &$report): void
     {
-        $gumlet = data_get($brief, 'integrations.gumlet_subdomain');
-        $productionUrl = data_get($brief, 'hosting.production_url');
+        $known = fn (string $path) => ProjectBrief::isPending($value = data_get($brief, $path)) ? null : $value;
+        $gumlet = $known('integrations.gumlet_subdomain');
+        $productionUrl = $known('hosting.production_url');
 
         $values = [
-            'REMOTE_USER' => data_get($brief, 'hosting.remote_user'),
-            'REMOTE_HOST' => data_get($brief, 'hosting.remote_host'),
-            'REMOTE_PATH' => data_get($brief, 'hosting.remote_path'),
+            'REMOTE_USER' => $known('hosting.remote_user'),
+            'REMOTE_HOST' => $known('hosting.remote_host'),
+            'REMOTE_PATH' => $known('hosting.remote_path'),
             'GUMLET_HOSTNAME' => $gumlet ? "https://{$gumlet}.gumlet.io" : null,
             'GUMLET_ORIGIN_BASE_URL' => $productionUrl ? rtrim($productionUrl, '/') : null,
         ];
 
         foreach ($values as $key => $value) {
-            if ($value === null || $value === '' || $env->get($key) === $value) {
+            if ($value === null) {
+                $report['skipped'][] = ".env {$key} (TK)";
+
+                continue;
+            }
+
+            if ($env->get($key) === $value) {
                 continue;
             }
 

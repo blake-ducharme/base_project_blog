@@ -152,6 +152,8 @@ herd php artisan db:seed --class=HomePageSeeder
 
 `project.json` holds the client intake answers (identity, hosting, scope, contacts, integrations) and is the source of truth. `PROJECT.md` is generated from it — don't edit it by hand.
 
+Every question has a default. Anything not known yet is **TK** ("to come"): press Enter on a TK default, type `tk`, or include the word `TK` in an answer (e.g. `Bio TK`). TK answers are listed under "Still to come" at the top of `PROJECT.md` and are never written to settings, pages or `.env` — fill them in later with `./bin/setup.sh --reintake`.
+
 ```bash
 herd php artisan project:intake          # ask again (saved answers are defaults)
 herd php artisan project:apply           # fill empty settings/.env values, add missing pages + menu links
