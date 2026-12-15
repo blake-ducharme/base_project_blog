@@ -77,7 +77,8 @@ This:
 
 1. Clones the [base_project_blog](https://github.com/blake-ducharme/base_project_blog) **starter**
 2. Creates a **new GitHub repo** `blake-ducharme/my-client-blog` (via `gh`), renames the starter remote to `starter`, sets `origin` to the new repo, and pushes
-3. Runs `bin/setup.sh` (Herd PHP, DBngin, `herd link`)
+3. Runs `bin/setup.sh` (Herd PHP, DBngin, `herd link`), which asks the **client intake** questions, saves `project.json` + `PROJECT.md`, and applies them (General settings, starter pages + menu links, `REMOTE_*` / Gumlet values in `.env`)
+4. Commits `project.json` + `PROJECT.md` as "Add project brief" and pushes (not pushed with `--skip-github`)
 
 The **folder name** becomes:
 
@@ -111,6 +112,9 @@ cd /path/to/your-site-folder   # folder name = Herd host
 ./bin/setup.sh
 # ./bin/setup.sh --no-admin
 # ./bin/setup.sh --no-seed
+# ./bin/setup.sh --reintake       # re-ask client intake (saved answers are defaults)
+# ./bin/setup.sh --no-intake      # skip intake questions
+# ./bin/setup.sh --force          # let project.json overwrite CMS/.env values
 # ./bin/setup.sh --instructions   # reprint URLs + Herd commands
 ```
 
@@ -143,6 +147,20 @@ herd php artisan db:seed
 # or
 herd php artisan db:seed --class=HomePageSeeder
 ```
+
+## Client brief (`project.json` / `PROJECT.md`)
+
+`project.json` holds the client intake answers (identity, hosting, scope, contacts, integrations) and is the source of truth. `PROJECT.md` is generated from it — don't edit it by hand.
+
+Every question has a default. Anything not known yet is **TK** ("to come"): press Enter on a TK default, type `tk`, or include the word `TK` in an answer (e.g. `Bio TK`). TK answers are listed under "Still to come" at the top of `PROJECT.md` and are never written to settings, pages or `.env` — fill them in later with `./bin/setup.sh --reintake`.
+
+```bash
+herd php artisan project:intake          # ask again (saved answers are defaults)
+herd php artisan project:apply           # fill empty settings/.env values, add missing pages + menu links
+herd php artisan project:apply --force   # project.json overwrites CMS/.env values
+```
+
+`project:apply` never deletes pages and never creates Home. Requested modules are listed as a checklist in `PROJECT.md`; build them with `herd php artisan twill:make:module`. Both files are committed — keep the site repo private (they contain client contact details).
 
 ## Gumlet (image CDN)
 

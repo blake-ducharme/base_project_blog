@@ -8,6 +8,9 @@ set -euo pipefail
 #   ./bin/setup.sh
 #   ./bin/setup.sh --no-admin
 #   ./bin/setup.sh --no-seed
+#   ./bin/setup.sh --reintake       # re-ask client intake (saved answers are defaults)
+#   ./bin/setup.sh --no-intake      # skip client intake questions
+#   ./bin/setup.sh --force          # project:apply overwrites CMS/.env values
 #   ./bin/setup.sh --instructions   # reprint reference card only
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,7 +25,12 @@ source "${BIN_DIR}/dbngin.sh"
 
 DO_SEED=1
 DO_ADMIN=1
+DO_INTAKE=1
+REINTAKE=0
+FORCE_APPLY=0
 INSTRUCTIONS_ONLY=0
+
+USAGE="Usage: $0 [--no-seed] [--no-admin] [--reintake] [--no-intake] [--force] [--instructions]"
 
 for arg in "$@"; do
   case "$arg" in
@@ -32,16 +40,25 @@ for arg in "$@"; do
     --no-admin)
       DO_ADMIN=0
       ;;
+    --reintake)
+      REINTAKE=1
+      ;;
+    --no-intake)
+      DO_INTAKE=0
+      ;;
+    --force)
+      FORCE_APPLY=1
+      ;;
     --instructions|--ref|--reference)
       INSTRUCTIONS_ONLY=1
       ;;
     -h|--help)
-      echo "Usage: $0 [--no-seed] [--no-admin] [--instructions]"
+      echo "$USAGE"
       exit 0
       ;;
     *)
       ui_err "Unknown option: $arg"
-      echo "Usage: $0 [--no-seed] [--no-admin] [--instructions]" >&2
+      echo "$USAGE" >&2
       exit 1
       ;;
   esac
@@ -123,6 +140,18 @@ set_env "GUMLET_ENABLED" "false"
 
 rm -f .env.bak
 
+if [[ "$DO_INTAKE" -eq 1 ]]; then
+  if [[ -f project.json && "$REINTAKE" -eq 0 ]]; then
+    ui_info "project.json found — reusing saved answers (re-ask with --reintake)."
+  elif [[ -t 0 ]]; then
+    ui_step "Client intake"
+    ui_cmd "herd php artisan project:intake"
+    herd_artisan project:intake
+  else
+    ui_warn "Non-interactive shell: skipping client intake. Later: ./bin/setup.sh --reintake"
+  fi
+fi
+
 ui_step "Creating database \`${SITE_NAME}\` if needed"
 mysql -h 127.0.0.1 -P 3306 -u root -e "CREATE DATABASE IF NOT EXISTS \`${SITE_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 
@@ -149,6 +178,21 @@ if [[ "$DO_SEED" -eq 1 ]]; then
   ui_step "Seed homepage"
   ui_cmd "herd php artisan db:seed --force"
   herd_artisan db:seed --force
+fi
+
+if [[ -f project.json ]]; then
+  ui_step "Apply project.json (General settings, pages, menu, .env)"
+  apply_ok=1
+  if [[ "$FORCE_APPLY" -eq 1 ]]; then
+    ui_cmd "herd php artisan project:apply --force"
+    herd_artisan project:apply --force || apply_ok=0
+  else
+    ui_cmd "herd php artisan project:apply"
+    herd_artisan project:apply || apply_ok=0
+  fi
+  if [[ "$apply_ok" -eq 0 ]]; then
+    ui_warn "project:apply reported problems (see above). Re-run: herd php artisan project:apply"
+  fi
 fi
 
 ui_step "Register site with Herd (link)"

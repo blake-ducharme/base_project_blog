@@ -36,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
             NavigationLink::make()->forModule('menuLinks')->title('Menu')
         );
         TwillAppSettings::registerSettingsGroups(
+            SettingsGroup::make()->name('general')->label('General'),
             SettingsGroup::make()->name('homepage')->label('Homepage'),
             SettingsGroup::make()->name('seo')->label(trans('twill-metadata::form.titles.fieldset')),
         );

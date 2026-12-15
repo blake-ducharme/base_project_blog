@@ -18,6 +18,11 @@ class HomePageSeeder extends Seeder
      */
     public function run(): void
     {
+        // Ensure every settings group has its blocks; front-end metadata reads the seo block.
+        foreach (TwillAppSettings::getAllGroups() as $group) {
+            $group->boot();
+        }
+
         $page = $this->createHomePage();
         $this->assignAsHomepage($page);
 
